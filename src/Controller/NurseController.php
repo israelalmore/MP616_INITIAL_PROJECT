@@ -20,6 +20,7 @@ use Symfony\Component\Validator\Validator\ValidatorInterface;
 final class NurseController extends AbstractController
 {
     private const DEFAULT_STATUS = 'active';
+    private const SESSION_NURSE_ID_KEY = 'nurse_id';
 
     #[Route('', name: 'app_nurse_controller', methods: ['GET'])]
     public function index(): JsonResponse
@@ -238,8 +239,25 @@ final class NurseController extends AbstractController
     }
 
     #[Route('/id/{nurseId<\d+>}', name: 'app_nurse_show_id', methods: ['GET'])]
-    public function findById(int $nurseId, NurseRepository $nurseRepository): JsonResponse
+    public function findById(int $nurseId, Request $request, NurseRepository $nurseRepository): JsonResponse
     {
+        $session = $request->hasSession() ? $request->getSession() : null;
+        $authenticatedNurseId = $session?->get(self::SESSION_NURSE_ID_KEY);
+
+        if (!is_int($authenticatedNurseId)) {
+            return $this->json([
+                'success' => false,
+                'message' => 'No autorizado',
+            ], JsonResponse::HTTP_UNAUTHORIZED);
+        }
+
+        if ($authenticatedNurseId !== $nurseId) {
+            return $this->json([
+                'success' => false,
+                'message' => 'No tienes permiso para acceder a este perfil',
+            ], JsonResponse::HTTP_FORBIDDEN);
+        }
+
         $nurse = $nurseRepository->find($nurseId);
 
         if (!$nurse instanceof Nurse) {
@@ -295,6 +313,13 @@ final class NurseController extends AbstractController
                 'success' => false,
                 'message' => 'Credenciales incorrectas',
             ], JsonResponse::HTTP_UNAUTHORIZED);
+        }
+
+        $nurse = $nurseRepository->findByUsername($username);
+        if ($nurse instanceof Nurse && $nurse->getId() !== null) {
+            $session = $request->getSession();
+            $session->migrate(true);
+            $session->set(self::SESSION_NURSE_ID_KEY, $nurse->getId());
         }
 
         return $this->json([
