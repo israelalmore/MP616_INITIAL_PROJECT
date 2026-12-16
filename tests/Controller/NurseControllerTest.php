@@ -46,11 +46,20 @@ final class NurseControllerTest extends WebTestCase
     public function testFindByIdReturnsNurseDetailsWithoutPasswordWhenNurseExists(): void
     {
         $client = static::createClient();
+        $client->disableReboot();
         $nurse = $this->createNurse('Ana Garcia', 'nurse1');
         (new \ReflectionProperty(Nurse::class, 'id'))->setValue($nurse, 1);
         $nurseRepository = $this->createMock(NurseRepository::class);
+        $nurseRepository->method('validateCredentials')->with('nurse1', 'secret')->willReturn(true);
+        $nurseRepository->method('findByUsername')->with('nurse1')->willReturn($nurse);
         $nurseRepository->method('find')->with(1)->willReturn($nurse);
         static::getContainer()->set(NurseRepository::class, $nurseRepository);
+
+        $client->jsonRequest('POST', '/nurse/login', [
+            'username' => 'nurse1',
+            'password' => 'secret',
+        ]);
+        self::assertResponseIsSuccessful();
 
         $client->request('GET', '/nurse/id/1');
 
@@ -64,15 +73,69 @@ final class NurseControllerTest extends WebTestCase
     public function testFindByIdReturnsNotFoundWhenNurseDoesNotExist(): void
     {
         $client = static::createClient();
+        $client->disableReboot();
+        $nurse = $this->createNurse('Ana Garcia', 'nurse1');
+        (new \ReflectionProperty(Nurse::class, 'id'))->setValue($nurse, 123);
         $nurseRepository = $this->createMock(NurseRepository::class);
+        $nurseRepository->method('validateCredentials')->with('nurse1', 'secret')->willReturn(true);
+        $nurseRepository->method('findByUsername')->with('nurse1')->willReturn($nurse);
         $nurseRepository->method('find')->with(123)->willReturn(null);
         static::getContainer()->set(NurseRepository::class, $nurseRepository);
+
+        $client->jsonRequest('POST', '/nurse/login', [
+            'username' => 'nurse1',
+            'password' => 'secret',
+        ]);
+        self::assertResponseIsSuccessful();
 
         $client->request('GET', '/nurse/id/123');
 
         self::assertResponseStatusCodeSame(404);
         self::assertJsonStringEqualsJsonString(
             '{"success":false,"message":"Enfermera no encontrada"}',
+            $client->getResponse()->getContent()
+        );
+    }
+
+    public function testFindByIdReturnsUnauthorizedWhenNotLoggedIn(): void
+    {
+        $client = static::createClient();
+        $nurseRepository = $this->createMock(NurseRepository::class);
+        $nurseRepository->expects(self::never())->method('find');
+        static::getContainer()->set(NurseRepository::class, $nurseRepository);
+
+        $client->request('GET', '/nurse/id/1');
+
+        self::assertResponseStatusCodeSame(401);
+        self::assertJsonStringEqualsJsonString(
+            '{"success":false,"message":"No autorizado"}',
+            $client->getResponse()->getContent()
+        );
+    }
+
+    public function testFindByIdReturnsForbiddenWhenRequestingAnotherNursesProfile(): void
+    {
+        $client = static::createClient();
+        $client->disableReboot();
+        $nurse = $this->createNurse('Ana Garcia', 'nurse1');
+        (new \ReflectionProperty(Nurse::class, 'id'))->setValue($nurse, 1);
+        $nurseRepository = $this->createMock(NurseRepository::class);
+        $nurseRepository->method('validateCredentials')->with('nurse1', 'secret')->willReturn(true);
+        $nurseRepository->method('findByUsername')->with('nurse1')->willReturn($nurse);
+        $nurseRepository->expects(self::never())->method('find');
+        static::getContainer()->set(NurseRepository::class, $nurseRepository);
+
+        $client->jsonRequest('POST', '/nurse/login', [
+            'username' => 'nurse1',
+            'password' => 'secret',
+        ]);
+        self::assertResponseIsSuccessful();
+
+        $client->request('GET', '/nurse/id/2');
+
+        self::assertResponseStatusCodeSame(403);
+        self::assertJsonStringEqualsJsonString(
+            '{"success":false,"message":"No tienes permiso para acceder a este perfil"}',
             $client->getResponse()->getContent()
         );
     }
@@ -199,10 +262,20 @@ final class NurseControllerTest extends WebTestCase
     public function testFindByIdReturnsNurseWhenItExists(): void
     {
         $client = static::createClient();
+        $client->disableReboot();
         $nurse = $this->createNurse('Ana Garcia', 'nurse1');
+        (new \ReflectionProperty(Nurse::class, 'id'))->setValue($nurse, 1);
         $nurseRepository = $this->createMock(NurseRepository::class);
+        $nurseRepository->method('validateCredentials')->with('nurse1', 'secret')->willReturn(true);
+        $nurseRepository->method('findByUsername')->with('nurse1')->willReturn($nurse);
         $nurseRepository->method('find')->with(1)->willReturn($nurse);
         static::getContainer()->set(NurseRepository::class, $nurseRepository);
+
+        $client->jsonRequest('POST', '/nurse/login', [
+            'username' => 'nurse1',
+            'password' => 'secret',
+        ]);
+        self::assertResponseIsSuccessful();
 
         $client->request('GET', '/nurse/id/1');
 
@@ -215,9 +288,20 @@ final class NurseControllerTest extends WebTestCase
     public function testFindByIdRouteReturnsNotFoundWhenNurseDoesNotExist(): void
     {
         $client = static::createClient();
+        $client->disableReboot();
+        $nurse = $this->createNurse('Ana Garcia', 'nurse1');
+        (new \ReflectionProperty(Nurse::class, 'id'))->setValue($nurse, 404);
         $nurseRepository = $this->createMock(NurseRepository::class);
+        $nurseRepository->method('validateCredentials')->with('nurse1', 'secret')->willReturn(true);
+        $nurseRepository->method('findByUsername')->with('nurse1')->willReturn($nurse);
         $nurseRepository->method('find')->with(404)->willReturn(null);
         static::getContainer()->set(NurseRepository::class, $nurseRepository);
+
+        $client->jsonRequest('POST', '/nurse/login', [
+            'username' => 'nurse1',
+            'password' => 'secret',
+        ]);
+        self::assertResponseIsSuccessful();
 
         $client->request('GET', '/nurse/id/404');
 
