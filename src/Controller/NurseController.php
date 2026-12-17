@@ -20,6 +20,8 @@ use Symfony\Component\Validator\Validator\ValidatorInterface;
 final class NurseController extends AbstractController
 {
     private const DEFAULT_STATUS = 'active';
+    private const DEFAULT_PAGE_SIZE = 50;
+    private const MAX_PAGE_SIZE = 100;
     private const SESSION_NURSE_ID_KEY = 'nurse_id';
 
     #[Route('', name: 'app_nurse_controller', methods: ['GET'])]
@@ -88,12 +90,63 @@ final class NurseController extends AbstractController
     }
 
     #[Route('/index', name: 'app_nurse', methods: ['GET'])]
-    public function getAll(NurseRepository $nurseRepository): JsonResponse
+    public function getAll(Request $request, NurseRepository $nurseRepository): JsonResponse
     {
+        $page = $this->positiveQueryInt($request, 'page', 1);
+        $limit = $this->positiveQueryInt($request, 'limit', self::DEFAULT_PAGE_SIZE);
+
+        if ($page === null) {
+            return $this->badRequest('Parámetros de paginación inválidos', [
+                'page' => 'Debe ser un entero positivo',
+            ]);
+        }
+
+        $limit = $this->positiveQueryInt($request, 'limit', self::DEFAULT_PAGE_SIZE);
+        if ($limit === null || $limit > self::MAX_PAGE_SIZE) {
+            return $this->badRequest('Parámetros de paginación inválidos', [
+                'limit' => 'Debe ser un entero entre 1 y ' . self::MAX_PAGE_SIZE,
+            ]);
+        }
+
+        if ($page === PHP_INT_MAX || $page - 1 > intdiv(PHP_INT_MAX, $limit)) {
+            return $this->badRequest('Parámetros de paginación inválidos', [
+                'page' => 'El número de página es demasiado grande',
+            ]);
+        }
+
+        $result = $nurseRepository->findPage($page, $limit);
+        $headers = [
+            'X-Page' => (string) $page,
+            'X-Per-Page' => (string) $limit,
+        ];
+        $links = [];
+
+        if ($page > 1) {
+            $links[] = \sprintf(
+                '<%s?page=%d&limit=%d>; rel="prev"',
+                $request->getPathInfo(),
+                $page - 1,
+                $limit,
+            );
+        }
+
+        if ($result['hasNext']) {
+            $links[] = \sprintf(
+                '<%s?page=%d&limit=%d>; rel="next"',
+                $request->getPathInfo(),
+                $page + 1,
+                $limit,
+            );
+        }
+
+        if ($links !== []) {
+            $headers['Link'] = implode(', ', $links);
+        }
+
         return $this->json(array_map(
             fn(Nurse $nurse): array => $this->normalizeNurse($nurse),
-            $nurseRepository->findAll()
-        ));
+            $result['items'],
+        ), headers: $headers);
     }
 
     #[Route('/delete/{nurseId<\d+>}', name: 'app_nurse_delete', methods: ['DELETE'])]
@@ -364,6 +417,18 @@ final class NurseController extends AbstractController
             'message' => $message,
             'errors' => $errors,
         ], JsonResponse::HTTP_BAD_REQUEST);
+    }
+
+    private function positiveQueryInt(Request $request, string $name, int $default): ?int
+    {
+        $value = $request->query->all()[$name] ?? (string) $default;
+        if (!\is_string($value)) {
+            return null;
+        }
+
+        $parsed = filter_var($value, FILTER_VALIDATE_INT);
+
+        return $parsed !== false && $parsed > 0 ? $parsed : null;
     }
 
     /**
