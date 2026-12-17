@@ -48,7 +48,7 @@ Base URL when running locally: `http://127.0.0.1:8000`. All responses are JSON a
 |--------|-------|-------------------|-------------|
 | `GET` | `/nurse` | `index()` | Welcome message (no database access). |
 | `POST` | `/nurse` | `create()` | Create a nurse. |
-| `GET` | `/nurse/index` | `getAll()` | List all nurses ordered by `id`. |
+| `GET` | `/nurse/index` | `getAll()` | List nurses ordered by `id`, paginated. |
 | `GET` | `/nurse/id/{nurseId}` | `findById()` | Find a nurse by numeric ID (`nurseId` must be digits). |
 | `GET` | `/nurse/name/{name}` | `findByName()` | Find a nurse by **username** (case-insensitive), not by display name. |
 | `PUT` | `/nurse/{nurseId}` | `update()` | Update a nurse (`nurseId` must be digits). |
@@ -61,7 +61,7 @@ Base URL when running locally: `http://127.0.0.1:8000`. All responses are JSON a
 |----------|---------|--------|
 | `GET /nurse` | `200` | — |
 | `POST /nurse` | `201` with the created nurse | `400`: invalid JSON, invalid data (per-field `errors`), username already exists (case-insensitive), email already exists, unknown field. `500`: database failure |
-| `GET /nurse/index` | `200` with an array of nurses | — |
+| `GET /nurse/index` | `200` with an array of nurses; pagination links in headers | `400`: invalid pagination parameters |
 | `GET /nurse/id/{nurseId}` | `200` | `404` `Enfermera no encontrada` |
 | `GET /nurse/name/{name}` | `200` | `400` `El username no puede estar vacío` (blank after trimming); `404` `Enfermera no encontrada` |
 | `PUT /nurse/{nurseId}` | `200` with the updated nurse | `400`: invalid JSON, body not a JSON object, invalid data, or username/email already in use. `404` `Enfermera no encontrada` |
@@ -84,6 +84,16 @@ Nurse object returned by the endpoints:
   "status": "active"
 }
 ```
+
+### `GET /nurse/index` — list nurses
+
+The endpoint returns up to 50 nurses by default, ordered by `id`, and keeps the existing JSON array shape. Use `page` and `limit` to request another page; `limit` must be between 1 and 100. The response includes `X-Page`, `X-Per-Page`, and a `Link` header with `prev` and/or `next` links when applicable. Invalid values return `400`.
+
+```text
+GET /nurse/index?page=2&limit=25
+```
+
+The query fetches one extra row to determine whether there is a next page, avoiding a separate total-count query.
 
 ### `POST /nurse` — create
 
@@ -220,6 +230,21 @@ On Windows, if `pdo_pgsql` is not listed, uncomment `extension=pdo_pgsql` (and `
    ```
 
    Without the Symfony CLI you can use `php -S 127.0.0.1:8000 -t public`.
+
+### Production deployment and performance checks
+
+- Set `APP_ENV=prod` and `APP_DEBUG=0` in the hosting platform's environment configuration; keep production secrets out of committed `.env` files.
+- Install production dependencies and build Symfony's production cache during deployment:
+
+  ```bash
+  APP_ENV=prod APP_DEBUG=0 composer install --no-dev --optimize-autoloader
+  APP_ENV=prod APP_DEBUG=0 php bin/console cache:clear
+  APP_ENV=prod APP_DEBUG=0 php bin/console cache:warmup
+  ```
+
+- Enable OPcache in the PHP runtime serving web requests. Reload PHP-FPM/the runtime after deployments if OPcache timestamp validation is disabled.
+- The Symfony Profiler is configured for `dev` only. Use it in development or staging to record endpoint latency and database query counts before and after changes; do not expose it in production. Compare the same endpoints, dataset, and environment, and document the measurements in the deployment or issue report.
+- `GET /nurse/index` is paginated to limit rows and response size. Existing unique indexes cover `username` and `email`, and the primary key covers ordering by `id`; use PostgreSQL `EXPLAIN (ANALYZE, BUFFERS)` on representative production queries before adding further indexes.
 
 ---
 
@@ -399,7 +424,7 @@ To verify it ran: open the **Actions** tab of the GitHub repository and select t
 
 Start the Symfony server, then import the root [`postman.json`](postman.json) file into Postman using **Import → File**. The collection's `base_url` variable defaults to `http://127.0.0.1:8000`; change it in the collection's **Variables** tab when using a different server.
 
-The collection includes valid and invalid login requests, retrieving all nurses, searching by username and ID, create requests (success, missing fields), update requests (success, not found, missing field) and delete requests. Login defaults to the demo account `nurse1` / `n1pass` (development only). The search route is `GET /nurse/name/{name}`, which looks up a username (the default `search_name` is `nurse1`), not the nurse's display name.
+The collection includes valid and invalid login requests, listing nurses (the first page), searching by username and ID, create requests (success, missing fields), update requests (success, not found, missing field) and delete requests. Login defaults to the demo account `nurse1` / `n1pass` (development only). The search route is `GET /nurse/name/{name}`, which looks up a username (the default `search_name` is `nurse1`), not the nurse's display name.
 
 **Run the collection in order.** "Create nurse - 201 Created" creates a temporary nurse with a unique username and email and stores its id in the `created_nurse_id` collection variable. The update and delete requests work on that nurse, and "Delete nurse - 200 OK" (`DELETE /nurse/delete/{nurseId}`) removes it, so a full run leaves no data behind. `nurse_id` (default `1`) is only used by read-only requests.
 
@@ -408,7 +433,7 @@ If "Create nurse - 201 Created" fails, the update and delete requests that depen
 You can also use `curl`:
 
 ```bash
-curl http://127.0.0.1:8000/nurse/index
+curl "http://127.0.0.1:8000/nurse/index?page=1&limit=50"
 curl http://127.0.0.1:8000/nurse/id/1
 curl http://127.0.0.1:8000/nurse/name/nurse1
 curl -X POST http://127.0.0.1:8000/nurse -H "Content-Type: application/json" -d '{"name":"Test Nurse","username":"test.nurse","password":"secret-demo","email":"test.nurse@example.com"}'

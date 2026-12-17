@@ -27,6 +27,29 @@ class NurseRepository extends ServiceEntityRepository
             ->getResult();
     }
 
+    /**
+     * @return array{items: list<Nurse>, hasNext: bool}
+     */
+    public function findPage(int $page, int $limit): array
+    {
+        $nurses = $this->createQueryBuilder('n')
+            ->orderBy('n.id', 'ASC')
+            ->setFirstResult(($page - 1) * $limit)
+            ->setMaxResults($limit + 1)
+            ->getQuery()
+            ->getResult();
+
+        $hasNext = \count($nurses) > $limit;
+        if ($hasNext) {
+            array_pop($nurses);
+        }
+
+        return [
+            'items' => $nurses,
+            'hasNext' => $hasNext,
+        ];
+    }
+
     public function findByUsername(string $username): ?Nurse
     {
         return $this->createQueryBuilder('n')

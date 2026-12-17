@@ -23,7 +23,10 @@ final class NurseControllerTest extends WebTestCase
         $client = static::createClient();
         $nurse = $this->createNurse('Ana Garcia', 'nurse1');
         $nurseRepository = $this->createMock(NurseRepository::class);
-        $nurseRepository->method('findAll')->willReturn([$nurse]);
+        $nurseRepository->expects(self::once())
+            ->method('findPage')
+            ->with(1, 50)
+            ->willReturn(['items' => [$nurse], 'hasNext' => false]);
         static::getContainer()->set(NurseRepository::class, $nurseRepository);
 
         $client->request('GET', '/nurse/index');
@@ -41,6 +44,44 @@ final class NurseControllerTest extends WebTestCase
             'email' => 'ana.garcia@example.com',
             'status' => 'active',
         ]], $nurses);
+        self::assertSame('1', $client->getResponse()->headers->get('X-Page'));
+        self::assertSame('50', $client->getResponse()->headers->get('X-Per-Page'));
+    }
+
+    public function testGetAllProvidesPaginationLinksWithoutChangingResponseShape(): void
+    {
+        $client = static::createClient();
+        $nurse = $this->createNurse('Ana Garcia', 'nurse1');
+        $nurseRepository = $this->createMock(NurseRepository::class);
+        $nurseRepository->expects(self::once())
+            ->method('findPage')
+            ->with(2, 1)
+            ->willReturn(['items' => [$nurse], 'hasNext' => true]);
+        static::getContainer()->set(NurseRepository::class, $nurseRepository);
+
+        $client->request('GET', '/nurse/index?page=2&limit=1');
+
+        self::assertResponseIsSuccessful();
+        self::assertJsonStringEqualsJsonString(
+            '[{"id":null,"name":"Ana Garcia","username":"nurse1","createdAt":"2026-10-20 09:00:00","updatedAt":"2026-10-20 09:00:00","profileImage":null,"email":"ana.garcia@example.com","status":"active"}]',
+            $client->getResponse()->getContent(),
+        );
+        self::assertSame(
+            '</nurse/index?page=1&limit=1>; rel="prev", </nurse/index?page=3&limit=1>; rel="next"',
+            $client->getResponse()->headers->get('Link'),
+        );
+    }
+
+    public function testGetAllRejectsInvalidPaginationParameters(): void
+    {
+        $client = static::createClient();
+        $nurseRepository = $this->createMock(NurseRepository::class);
+        $nurseRepository->expects(self::never())->method('findPage');
+        static::getContainer()->set(NurseRepository::class, $nurseRepository);
+
+        $client->request('GET', '/nurse/index?page=0&limit=101');
+
+        self::assertResponseStatusCodeSame(400);
     }
 
     public function testFindByIdReturnsNurseDetailsWithoutPasswordWhenNurseExists(): void
