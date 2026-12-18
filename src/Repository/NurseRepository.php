@@ -68,12 +68,23 @@ class NurseRepository extends ServiceEntityRepository
 
     public function validateCredentials(string $username, string $password): bool
     {
+        return $this->findByCredentials($username, $password) !== null;
+    }
+
+    public function findByCredentials(string $username, string $password): ?Nurse
+    {
         $nurse = $this->findByUsername($username);
         $storedPassword = $nurse?->getPassword();
 
-        return $nurse !== null
-            && $nurse->getUsername() === $username
-            && $storedPassword !== null
-            && hash_equals($storedPassword, $password);
+        if (
+            $nurse === null
+            || $nurse->getUsername() !== $username
+            || $storedPassword === null
+            || !hash_equals($storedPassword, $password)
+        ) {
+            return null;
+        }
+
+        return $nurse;
     }
 }
