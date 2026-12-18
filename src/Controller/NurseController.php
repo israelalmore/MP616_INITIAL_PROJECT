@@ -361,15 +361,15 @@ final class NurseController extends AbstractController
             ], JsonResponse::HTTP_UNAUTHORIZED);
         }
 
-        if (!$nurseRepository->validateCredentials($username, $password)) {
+        $nurse = $nurseRepository->findByCredentials($username, $password);
+        if ($nurse === null) {
             return $this->json([
                 'success' => false,
                 'message' => 'Credenciales incorrectas',
             ], JsonResponse::HTTP_UNAUTHORIZED);
         }
 
-        $nurse = $nurseRepository->findByUsername($username);
-        if ($nurse instanceof Nurse && $nurse->getId() !== null) {
+        if ($nurse->getId() !== null) {
             $session = $request->getSession();
             $session->migrate(true);
             $session->set(self::SESSION_NURSE_ID_KEY, $nurse->getId());
@@ -378,6 +378,7 @@ final class NurseController extends AbstractController
         return $this->json([
             'success' => true,
             'message' => 'Credenciales correctas',
+            'id' => $nurse->getId(),
         ]);
     }
 
