@@ -50,6 +50,23 @@ class NurseRepository extends ServiceEntityRepository
         ];
     }
 
+    /**
+     * @return array{total: int, active: int}
+     */
+    public function getStats(): array
+    {
+        $row = $this->createQueryBuilder('n')
+            ->select('COUNT(n.id) AS total')
+            ->addSelect("SUM(CASE WHEN LOWER(TRIM(n.status)) = 'active' THEN 1 ELSE 0 END) AS active")
+            ->getQuery()
+            ->getSingleResult();
+
+        return [
+            'total' => (int) ($row['total'] ?? 0),
+            'active' => (int) ($row['active'] ?? 0),
+        ];
+    }
+
     public function findByUsername(string $username): ?Nurse
     {
         return $this->createQueryBuilder('n')

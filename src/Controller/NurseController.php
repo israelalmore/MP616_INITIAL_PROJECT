@@ -33,6 +33,12 @@ final class NurseController extends AbstractController
         ]);
     }
 
+    #[Route('/stats', name: 'app_nurse_stats', methods: ['GET'])]
+    public function stats(NurseRepository $nurseRepository): JsonResponse
+    {
+        return $this->json($nurseRepository->getStats());
+    }
+
     #[Route('', name: 'app_nurse_create', methods: ['POST'])]
     public function create(
         Request $request,
