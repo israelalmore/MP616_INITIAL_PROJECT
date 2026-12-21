@@ -384,6 +384,7 @@ final class NurseController extends AbstractController
         return $this->json([
             'success' => true,
             'message' => 'Credenciales correctas',
+            'id' => $nurse?->getId(),
         ]);
     }
 
